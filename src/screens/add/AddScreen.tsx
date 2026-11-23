@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   Alert,
   Platform,
   Image,
+  TextInput,
+  Animated,
 } from 'react-native';
 import {
   Edit3,
@@ -20,6 +22,8 @@ import {
   Upload,
   X,
   Image as ImageIcon,
+  Send,
+  Volume2,
 } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
@@ -32,6 +36,7 @@ import { useBelongings } from '../../context/BelongingsContext';
 import { useNavigation } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { AppTabParamList } from '../../types';
+import { parseNaturalSpeech } from '../../utils/nlpParser';
 
 type EntryMode = 'manual' | 'voice' | 'camera';
 
@@ -50,9 +55,127 @@ export const AddScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [successItem, setSuccessItem] = useState<{ name: string; path: string } | null>(null);
 
-  // Voice Simulation State
-  const [isRecording, setIsRecording] = useState(false);
-  const [voiceParsed, setVoiceParsed] = useState<boolean>(false);
+  // Voice Assistant States
+  const [spokenSentence, setSpokenSentence] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [voiceParsedNotice, setVoiceParsedNotice] = useState<string | null>(null);
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const recognitionRef = useRef<any>(null);
+
+  // Mic breathing pulse animation
+  useEffect(() => {
+    let animation: Animated.CompositeAnimation;
+    if (isListening) {
+      animation = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.25,
+            duration: 750,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 750,
+            useNativeDriver: true,
+          }),
+        ])
+      );
+      animation.start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+    return () => animation?.stop();
+  }, [isListening]);
+
+  // Voice speech trigger
+  const handleToggleVoice = () => {
+    if (isListening) {
+      stopVoice();
+    } else {
+      startVoice();
+    }
+  };
+
+  const startVoice = () => {
+    setIsListening(true);
+    setVoiceParsedNotice(null);
+
+    // If Web Speech API is available (browser on mobile or desktop)
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+      if (SpeechRecognition) {
+        try {
+          const recognition = new SpeechRecognition();
+          recognition.continuous = false;
+          recognition.interimResults = true;
+          recognition.lang = 'en-IN';
+
+          recognition.onresult = (event: any) => {
+            const transcript = Array.from(event.results)
+              .map((result: any) => result[0].transcript)
+              .join('');
+            setSpokenSentence(transcript);
+          };
+
+          recognition.onend = () => {
+            setIsListening(false);
+            if (spokenSentence) {
+              applyParsedSpeech(spokenSentence);
+            }
+          };
+
+          recognition.onerror = () => {
+            setIsListening(false);
+          };
+
+          recognitionRef.current = recognition;
+          recognition.start();
+          return;
+        } catch (err) {
+          console.warn('SpeechRecognition failed:', err);
+        }
+      }
+    }
+
+    // Mobile fallback: prompt user to speak or select
+    setTimeout(() => {
+      setIsListening(false);
+    }, 4000);
+  };
+
+  const stopVoice = () => {
+    setIsListening(false);
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      recognitionRef.current = null;
+    }
+    if (spokenSentence.trim()) {
+      applyParsedSpeech(spokenSentence);
+    }
+  };
+
+  const applyParsedSpeech = (sentence: string) => {
+    const parsed = parseNaturalSpeech(sentence);
+    setName(parsed.name);
+    setCategory(parsed.category);
+    setLocationPath(parsed.locationPath);
+    setDescription(parsed.description);
+    setTags(parsed.tags.join(', '));
+    setVoiceParsedNotice(`Extracted: "${parsed.name}" → "${parsed.locationPath}"`);
+  };
+
+  // Sample voice sentences for immediate testing
+  const sampleVoicePhrases = [
+    'I put my passport in the bedroom cupboard second drawer inside blue folder',
+    'Kept spare car keys in the hallway entrance wooden box',
+    'Stored property registry papers in office cabin filing cabinet',
+    'Put gold ring in master bedroom cupboard locker',
+    'Dell laptop charger is in the study room desk first drawer',
+  ];
 
   // Camera & Image Picker Handlers
   const handleTakePhoto = async () => {
@@ -60,7 +183,7 @@ export const AddScreen: React.FC = () => {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         if (Platform.OS === 'web') {
-          window.alert('Camera permission is required to capture photos. If prompted, please allow camera access in your browser.');
+          window.alert('Camera permission is required to capture photos.');
         } else {
           Alert.alert('Permission Required', 'Camera permission is required to take photos.');
         }
@@ -84,7 +207,6 @@ export const AddScreen: React.FC = () => {
       }
     } catch (err: any) {
       console.warn('Camera capture error:', err);
-      // Fallback to file picker if webcam fails
       handlePickImage();
     }
   };
@@ -155,7 +277,8 @@ export const AddScreen: React.FC = () => {
       setDescription('');
       setTags('');
       setPhotoUri(null);
-      setVoiceParsed(false);
+      setSpokenSentence('');
+      setVoiceParsedNotice(null);
 
       if (Platform.OS === 'web') {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -169,20 +292,6 @@ export const AddScreen: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleSimulateVoice = () => {
-    setIsRecording(true);
-    setSuccessItem(null);
-    setTimeout(() => {
-      setIsRecording(false);
-      setVoiceParsed(true);
-      setName('Car Registration Certificate (RC Book)');
-      setCategory('Documents & Papers');
-      setLocationPath('Home → Study Room → Main Desk → Top Left Drawer');
-      setDescription('Original RC book in transparent plastic cover kept with insurance copy.');
-      setTags('car, rc, vehicle, official, registration');
-    }, 1500);
   };
 
   return (
@@ -289,27 +398,88 @@ export const AddScreen: React.FC = () => {
             <Text style={styles.voiceTitle}>Speech-to-Memory Assistant</Text>
           </View>
           <Text style={styles.voicePrompt}>
-            Tap the mic to simulate speaking: "I put my car registration papers in the study desk, top left drawer."
+            Speak or dictate naturally where you kept your item. The AI will extract the item name and nested storage location automatically.
           </Text>
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleSimulateVoice}
-            style={[
-              styles.micBigButton,
-              isRecording && styles.micBigButtonRecording,
-            ]}
-          >
-            <Mic size={38} color={Theme.colors.textInverse} />
-          </TouchableOpacity>
+          {/* Animated Mic Button */}
+          <View style={styles.micWrapper}>
+            <Animated.View
+              style={[
+                styles.micPulseRing,
+                {
+                  transform: [{ scale: pulseAnim }],
+                  opacity: isListening ? 0.35 : 0,
+                },
+              ]}
+            />
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={handleToggleVoice}
+              style={[
+                styles.micBigButton,
+                isListening && styles.micBigButtonRecording,
+              ]}
+            >
+              <Mic size={38} color={Theme.colors.textInverse} />
+            </TouchableOpacity>
+          </View>
 
           <Text style={styles.recordingStatus}>
-            {isRecording
-              ? 'Listening & extracting physical location hierarchy...'
-              : voiceParsed
-              ? '✨ Information extracted! Review and tap "Save to Memory" below.'
-              : 'Tap to speak'}
+            {isListening
+              ? '🎙️ Listening... Speak your sentence now'
+              : 'Tap microphone to speak or type in the box below'}
           </Text>
+
+          {/* Natural speech input box */}
+          <View style={styles.speechInputContainer}>
+            <TextInput
+              placeholder="e.g. I stored my property papers in the office cupboard bottom shelf"
+              placeholderTextColor={Theme.colors.textMuted}
+              value={spokenSentence}
+              onChangeText={setSpokenSentence}
+              style={styles.speechTextInput}
+              multiline
+            />
+            {spokenSentence.trim().length > 0 && (
+              <TouchableOpacity
+                onPress={() => applyParsedSpeech(spokenSentence)}
+                style={styles.parseBtn}
+              >
+                <Sparkles size={16} color={Theme.colors.textInverse} />
+                <Text style={styles.parseBtnText}>Extract Details</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Voice Extraction Success Notice */}
+          {voiceParsedNotice && (
+            <View style={styles.voiceParsedBanner}>
+              <CheckCircle2 size={18} color="#059669" />
+              <Text style={styles.voiceParsedBannerText}>{voiceParsedNotice}</Text>
+            </View>
+          )}
+
+          {/* Quick Speak Pills */}
+          <View style={styles.phrasesSection}>
+            <Text style={styles.phrasesTitle}>Or test with sample spoken sentences:</Text>
+            <View style={styles.phrasesList}>
+              {sampleVoicePhrases.map((phrase, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  onPress={() => {
+                    setSpokenSentence(phrase);
+                    applyParsedSpeech(phrase);
+                  }}
+                  style={styles.phrasePill}
+                >
+                  <Volume2 size={13} color={Theme.colors.primary} />
+                  <Text style={styles.phrasePillText} numberOfLines={1}>
+                    {phrase}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
         </Card>
       )}
 
@@ -343,7 +513,7 @@ export const AddScreen: React.FC = () => {
               </View>
               <Text style={styles.cameraActionTitle}>Upload File</Text>
               <Text style={styles.cameraActionSubtext}>
-                Select photo from your laptop or gallery
+                Select photo from your phone gallery or files
               </Text>
             </TouchableOpacity>
           </View>
@@ -570,6 +740,21 @@ const styles = StyleSheet.create({
     marginBottom: Theme.spacing.lg,
     paddingHorizontal: Theme.spacing.md,
   },
+  micWrapper: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 100,
+    height: 100,
+    marginBottom: Theme.spacing.sm,
+  },
+  micPulseRing: {
+    position: 'absolute',
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: Theme.colors.primary,
+  },
   micBigButton: {
     width: 76,
     height: 76,
@@ -585,9 +770,85 @@ const styles = StyleSheet.create({
   recordingStatus: {
     ...Theme.typography.caption,
     color: Theme.colors.primaryDark,
-    marginTop: Theme.spacing.md,
+    marginTop: Theme.spacing.xs,
+    marginBottom: Theme.spacing.md,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  speechInputContainer: {
+    width: '100%',
+    backgroundColor: Theme.colors.surface,
+    borderRadius: Theme.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: Theme.colors.border,
+    padding: Theme.spacing.md,
+    marginBottom: Theme.spacing.md,
+  },
+  speechTextInput: {
+    color: Theme.colors.textPrimary,
+    fontSize: 15,
+    minHeight: 50,
+  },
+  parseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Theme.colors.primary,
+    paddingVertical: 8,
+    borderRadius: Theme.borderRadius.md,
+    marginTop: Theme.spacing.sm,
+  },
+  parseBtnText: {
+    ...Theme.typography.caption,
+    color: Theme.colors.textInverse,
+    fontWeight: '700',
+  },
+  voiceParsedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ECFDF5',
+    padding: Theme.spacing.md,
+    borderRadius: Theme.borderRadius.md,
+    marginBottom: Theme.spacing.md,
+    width: '100%',
+  },
+  voiceParsedBannerText: {
+    ...Theme.typography.caption,
+    color: '#065F46',
+    fontWeight: '600',
+    flex: 1,
+  },
+  phrasesSection: {
+    width: '100%',
+    marginTop: Theme.spacing.xs,
+  },
+  phrasesTitle: {
+    ...Theme.typography.caption,
+    color: Theme.colors.textMuted,
+    fontWeight: '600',
+    marginBottom: Theme.spacing.xs,
+  },
+  phrasesList: {
+    gap: 6,
+  },
+  phrasePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Theme.colors.surface,
+    paddingHorizontal: Theme.spacing.md,
+    paddingVertical: 8,
+    borderRadius: Theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: Theme.colors.borderLight,
+  },
+  phrasePillText: {
+    ...Theme.typography.caption,
+    color: Theme.colors.textPrimary,
+    fontWeight: '500',
+    flex: 1,
   },
   cameraCard: {
     padding: Theme.spacing.lg,
@@ -659,7 +920,7 @@ const styles = StyleSheet.create({
   },
   formCard: {
     padding: Theme.spacing.lg,
-    marginBottom: 120, // Generous clearance so keyboard never covers inputs or save button
+    marginBottom: 120,
   },
   fieldGroup: {
     marginBottom: Theme.spacing.md,
