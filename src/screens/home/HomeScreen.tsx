@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -23,11 +23,13 @@ import { useBelongings } from '../../context/BelongingsContext';
 import { useNavigation } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { AppTabParamList } from '../../types';
+import { VoiceSearchModal } from '../../components/common/VoiceSearchModal';
 
 export const HomeScreen: React.FC = () => {
   const { profile } = useAuth();
   const { items, deleteItem } = useBelongings();
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
+  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
 
   // Format relative time
   const getRelativeTime = (isoString: string) => {
@@ -85,8 +87,9 @@ export const HomeScreen: React.FC = () => {
         <Search size={20} color={Theme.colors.textMuted} />
         <Text style={styles.searchPlaceholder}>Where did I keep my...</Text>
         <TouchableOpacity
-          onPress={() => navigation.navigate('SearchTab')}
+          onPress={() => setIsVoiceOpen(true)}
           style={styles.micButton}
+          activeOpacity={0.7}
         >
           <Mic size={18} color={Theme.colors.primary} />
         </TouchableOpacity>
@@ -106,11 +109,11 @@ export const HomeScreen: React.FC = () => {
 
         <TouchableOpacity
           style={[styles.actionButton, { backgroundColor: '#F3E8FF' }]}
-          onPress={() => navigation.navigate('AddTab')}
+          onPress={() => setIsVoiceOpen(true)}
         >
           <Mic size={22} color="#7C3AED" />
           <Text style={[styles.actionButtonText, { color: '#7C3AED' }]}>
-            Voice Note
+            Voice Search
           </Text>
         </TouchableOpacity>
 
@@ -196,6 +199,15 @@ export const HomeScreen: React.FC = () => {
           </TouchableOpacity>
         ))}
       </View>
+
+      {/* Voice Search Modal */}
+      <VoiceSearchModal
+        visible={isVoiceOpen}
+        onClose={() => setIsVoiceOpen(false)}
+        onVoiceResult={(transcript) => {
+          navigation.navigate('SearchTab');
+        }}
+      />
     </ScreenContainer>
   );
 };

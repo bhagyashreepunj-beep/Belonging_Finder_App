@@ -16,6 +16,7 @@ interface ScreenContainerProps {
   style?: ViewStyle;
   contentContainerStyle?: ViewStyle;
   edges?: Edge[];
+  keyboardOffset?: number;
 }
 
 export const ScreenContainer: React.FC<ScreenContainerProps> = ({
@@ -24,11 +25,13 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
   style,
   contentContainerStyle,
   edges = ['top', 'left', 'right'],
+  keyboardOffset = Platform.OS === 'ios' ? 90 : 0,
 }) => {
   const content = scrollable ? (
     <ScrollView
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets={true}
       contentContainerStyle={[styles.scrollContent, contentContainerStyle]}
     >
       {children}
@@ -42,6 +45,7 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={keyboardOffset}
       >
         {content}
       </KeyboardAvoidingView>
@@ -63,6 +67,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: Theme.spacing.lg,
-    paddingBottom: Theme.spacing.xxxl,
+    paddingBottom: 160, // Extra bottom clearance for mobile keyboard & bottom tabs
   },
 });

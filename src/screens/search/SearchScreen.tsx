@@ -16,11 +16,13 @@ import { Card } from '../../components/common/Card';
 import { Theme } from '../../constants/theme';
 import { DEFAULT_CATEGORIES } from '../../constants/categories';
 import { useBelongings } from '../../context/BelongingsContext';
+import { VoiceSearchModal } from '../../components/common/VoiceSearchModal';
 
 export const SearchScreen: React.FC = () => {
   const { items, deleteItem } = useBelongings();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
 
   const filteredResults = items.filter((item) => {
     const q = query.trim().toLowerCase();
@@ -58,10 +60,20 @@ export const SearchScreen: React.FC = () => {
     <ScreenContainer edges={['top', 'left', 'right']}>
       {/* Search Header */}
       <View style={styles.header}>
-        <Text style={styles.screenTitle}>Search Belongings</Text>
-        <Text style={styles.screenSubtitle}>
-          {filteredResults.length} of {items.length} items matching
-        </Text>
+        <View>
+          <Text style={styles.screenTitle}>Search Belongings</Text>
+          <Text style={styles.screenSubtitle}>
+            {filteredResults.length} of {items.length} items matching
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={styles.headerVoiceBtn}
+          onPress={() => setIsVoiceModalOpen(true)}
+          activeOpacity={0.8}
+        >
+          <Mic size={18} color={Theme.colors.primary} />
+          <Text style={styles.headerVoiceBtnText}>Voice Search</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Search Input Box */}
@@ -81,7 +93,11 @@ export const SearchScreen: React.FC = () => {
             <X size={16} color={Theme.colors.textSecondary} />
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity style={styles.micBtn}>
+          <TouchableOpacity
+            style={styles.micBtn}
+            onPress={() => setIsVoiceModalOpen(true)}
+            activeOpacity={0.7}
+          >
             <Mic size={18} color={Theme.colors.primary} />
           </TouchableOpacity>
         )}
@@ -134,7 +150,7 @@ export const SearchScreen: React.FC = () => {
             <Text style={styles.emptyIcon}>🔍</Text>
             <Text style={styles.emptyTitle}>No matching belongings found</Text>
             <Text style={styles.emptySubtitle}>
-              Try checking your spelling, removing filters, or searching for a room name.
+              Try checking your spelling, tapping Voice Search, or searching for a room name.
             </Text>
           </View>
         }
@@ -190,12 +206,22 @@ export const SearchScreen: React.FC = () => {
           </Card>
         )}
       />
+
+      {/* Voice Search Modal */}
+      <VoiceSearchModal
+        visible={isVoiceModalOpen}
+        onClose={() => setIsVoiceModalOpen(false)}
+        onVoiceResult={(transcript) => setQuery(transcript)}
+      />
     </ScreenContainer>
   );
 };
 
 const styles = StyleSheet.create({
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: Theme.spacing.sm,
   },
   screenTitle: {
@@ -207,6 +233,20 @@ const styles = StyleSheet.create({
     color: Theme.colors.textMuted,
     marginTop: 2,
     marginBottom: Theme.spacing.xs,
+  },
+  headerVoiceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Theme.colors.primaryLight,
+    paddingHorizontal: Theme.spacing.md,
+    paddingVertical: 6,
+    borderRadius: Theme.borderRadius.full,
+  },
+  headerVoiceBtnText: {
+    ...Theme.typography.caption,
+    color: Theme.colors.primary,
+    fontWeight: '700',
   },
   searchBar: {
     flexDirection: 'row',
@@ -263,7 +303,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   resultsList: {
-    paddingBottom: Theme.spacing.xxxl,
+    paddingBottom: 160,
     gap: Theme.spacing.md,
   },
   resultCard: {

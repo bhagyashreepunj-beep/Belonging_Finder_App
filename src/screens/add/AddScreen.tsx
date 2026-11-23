@@ -659,7 +659,7 @@ const styles = StyleSheet.create({
   },
   formCard: {
     padding: Theme.spacing.lg,
-    marginBottom: Theme.spacing.xxxl,
+    marginBottom: 120, // Generous clearance so keyboard never covers inputs or save button
   },
   fieldGroup: {
     marginBottom: Theme.spacing.md,
