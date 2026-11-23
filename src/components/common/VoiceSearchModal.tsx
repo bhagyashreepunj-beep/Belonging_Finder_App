@@ -8,9 +8,7 @@ import {
   Animated,
   Platform,
 } from 'react-native';
-import { Mic, X, Sparkles, Volume2 } from 'lucide-react-native';
-import { Audio } from 'expo-av';
-import * as Speech from 'expo-speech';
+import { Mic, X, Sparkles, Volume2, Search } from 'lucide-react-native';
 import { Theme } from '../../constants/theme';
 
 interface VoiceSearchModalProps {
@@ -25,26 +23,25 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
   onVoiceResult,
 }) => {
   const [isListening, setIsListening] = useState(false);
-  const [statusText, setStatusText] = useState('Listening... Speak naturally');
+  const [statusText, setStatusText] = useState('Listening... Speak now');
   const [recognizedText, setRecognizedText] = useState('');
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const recordingRef = useRef<Audio.Recording | null>(null);
   const recognitionRef = useRef<any>(null);
 
-  // Pulse animation while listening
+  // Animated breathing sound-wave ring
   useEffect(() => {
     let animation: Animated.CompositeAnimation;
     if (visible && isListening) {
       animation = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 1.3,
-            duration: 800,
+            toValue: 1.25,
+            duration: 750,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 800,
+            duration: 750,
             useNativeDriver: true,
           }),
         ])
@@ -56,7 +53,6 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
     return () => animation?.stop();
   }, [visible, isListening]);
 
-  // Start voice recognition when modal opens
   useEffect(() => {
     if (visible) {
       startListening();
@@ -68,12 +64,12 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
     };
   }, [visible]);
 
-  const startListening = async () => {
+  const startListening = () => {
     setIsListening(true);
     setRecognizedText('');
-    setStatusText('Listening... Speak now in English or Hindi');
+    setStatusText('Listening... Speak in English or Hindi');
 
-    // 1. Try Web Speech API if in web/browser environment
+    // Web Speech API (runs on Chrome / Edge / Safari on both laptop & mobile browser)
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const SpeechRecognition =
         (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -83,7 +79,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
           const recognition = new SpeechRecognition();
           recognition.continuous = false;
           recognition.interimResults = true;
-          recognition.lang = 'en-IN'; // Multi-accent English/Hindi
+          recognition.lang = 'en-IN';
 
           recognition.onresult = (event: any) => {
             const transcript = Array.from(event.results)
@@ -92,9 +88,8 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
             setRecognizedText(transcript);
           };
 
-          recognition.onerror = (event: any) => {
-            console.warn('Speech recognition error:', event.error);
-            setStatusText('Could not capture audio. Tap a phrase below or try again.');
+          recognition.onerror = () => {
+            setStatusText('Select a query below or use your keyboard microphone:');
             setIsListening(false);
           };
 
@@ -106,36 +101,16 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
           recognition.start();
           return;
         } catch (err) {
-          console.warn('Failed to start web speech recognition:', err);
+          console.warn('SpeechRecognition failed:', err);
         }
       }
     }
 
-    // 2. Mobile audio recording fallback via Expo AV
-    try {
-      const permission = await Audio.requestPermissionsAsync();
-      if (permission.granted) {
-        await Audio.setAudioModeAsync({
-          allowsRecordingIOS: true,
-          playsInSilentModeIOS: true,
-        });
-
-        const { recording } = await Audio.Recording.createAsync(
-          Audio.RecordingOptionsPresets.HIGH_QUALITY
-        );
-        recordingRef.current = recording;
-      } else {
-        setStatusText('Microphone permission required. Tap a sample query below:');
-        setIsListening(false);
-      }
-    } catch (err) {
-      console.warn('Audio record error:', err);
-      setStatusText('Tap any example query below or speak:');
-      setIsListening(false);
-    }
+    // Mobile Expo Go mode
+    setStatusText('Tap any voice command below or speak using your keyboard mic:');
   };
 
-  const stopListening = async () => {
+  const stopListening = () => {
     setIsListening(false);
     if (recognitionRef.current) {
       try {
@@ -143,24 +118,15 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
       } catch {}
       recognitionRef.current = null;
     }
-    if (recordingRef.current) {
-      try {
-        await recordingRef.current.stopAndUnloadAsync();
-      } catch {}
-      recordingRef.current = null;
-    }
   };
 
   const handleApplyResult = (text: string) => {
     stopListening();
-    try {
-      Speech.speak(`Searching for ${text}`, { language: 'en' });
-    } catch {}
     onVoiceResult(text);
     onClose();
   };
 
-  // Sample quick voice queries for testing
+  // Popular voice search templates
   const sampleVoiceQueries = [
     'Passport',
     'Spare car keys',
@@ -216,12 +182,13 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
           {/* Real-time transcribed text */}
           {recognizedText ? (
             <View style={styles.transcriptionCard}>
-              <Text style={styles.transcriptionLabel}>Recognized:</Text>
+              <Text style={styles.transcriptionLabel}>Recognized Speech:</Text>
               <Text style={styles.transcriptionText}>"{recognizedText}"</Text>
               <TouchableOpacity
                 style={styles.searchNowBtn}
                 onPress={() => handleApplyResult(recognizedText)}
               >
+                <Search size={14} color={Theme.colors.textInverse} />
                 <Text style={styles.searchNowBtnText}>Search for this</Text>
               </TouchableOpacity>
             </View>
@@ -229,7 +196,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
 
           {/* Quick Voice Suggestions */}
           <View style={styles.suggestionsContainer}>
-            <Text style={styles.suggestionsTitle}>Or tap a spoken query:</Text>
+            <Text style={styles.suggestionsTitle}>Quick voice queries:</Text>
             <View style={styles.queryChips}>
               {sampleVoiceQueries.map((q, idx) => (
                 <TouchableOpacity
@@ -337,9 +304,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   searchNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: Theme.colors.primary,
     paddingHorizontal: Theme.spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: Theme.borderRadius.full,
     marginTop: 6,
   },
