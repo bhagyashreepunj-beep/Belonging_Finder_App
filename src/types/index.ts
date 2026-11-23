@@ -32,6 +32,7 @@ export interface BelongingItem {
   tags: string[];
   locationPath?: string;
   isArchived: boolean;
+  history?: ItemLocationHistory[];
   createdAt: string;
   updatedAt: string;
 }

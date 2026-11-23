@@ -10,19 +10,22 @@ import {
   Platform,
   Image,
 } from 'react-native';
-import { Search, Mic, MapPin, Tag, X, Trash2 } from 'lucide-react-native';
+import { Search, Mic, MapPin, Tag, X, Trash2, Edit3 } from 'lucide-react-native';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { Card } from '../../components/common/Card';
 import { Theme } from '../../constants/theme';
 import { DEFAULT_CATEGORIES } from '../../constants/categories';
 import { useBelongings } from '../../context/BelongingsContext';
 import { VoiceSearchModal } from '../../components/common/VoiceSearchModal';
+import { EditItemModal } from '../../components/common/EditItemModal';
+import { BelongingItem } from '../../types';
 
 export const SearchScreen: React.FC = () => {
   const { items, deleteItem } = useBelongings();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+  const [itemForEdit, setItemForEdit] = useState<BelongingItem | null>(null);
 
   const filteredResults = items.filter((item) => {
     const q = query.trim().toLowerCase();
@@ -172,20 +175,31 @@ export const SearchScreen: React.FC = () => {
                       <Text style={styles.categoryBadgeText}>{item.category}</Text>
                     </View>
                     <TouchableOpacity
-                      onPress={() => handleDelete(item.id, item.name)}
-                      style={styles.deleteBtn}
+                      onPress={() => setItemForEdit(item)}
+                      style={styles.iconBtn}
                     >
-                      <Trash2 size={16} color={Theme.colors.danger} />
+                      <Edit3 size={15} color={Theme.colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDelete(item.id, item.name)}
+                      style={styles.iconBtn}
+                    >
+                      <Trash2 size={15} color={Theme.colors.danger} />
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                <View style={styles.locationContainer}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setItemForEdit(item)}
+                  style={styles.locationContainer}
+                >
                   <MapPin size={15} color={Theme.colors.primary} />
                   <Text style={styles.locationPath}>
                     {item.locationPath || 'Location not specified'}
                   </Text>
-                </View>
+                  <Text style={styles.moveLocationPill}>Move</Text>
+                </TouchableOpacity>
 
                 {item.description ? (
                   <Text style={styles.description}>{item.description}</Text>
@@ -212,6 +226,13 @@ export const SearchScreen: React.FC = () => {
         visible={isVoiceModalOpen}
         onClose={() => setIsVoiceModalOpen(false)}
         onVoiceResult={(transcript) => setQuery(transcript)}
+      />
+
+      {/* Edit / Move Belonging Modal */}
+      <EditItemModal
+        item={itemForEdit}
+        visible={itemForEdit !== null}
+        onClose={() => setItemForEdit(null)}
       />
     </ScreenContainer>
   );
@@ -334,10 +355,10 @@ const styles = StyleSheet.create({
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Theme.spacing.sm,
+    gap: 6,
   },
-  deleteBtn: {
-    padding: 4,
+  iconBtn: {
+    padding: 3,
   },
   itemName: {
     ...Theme.typography.bodyBold,
@@ -370,6 +391,11 @@ const styles = StyleSheet.create({
     color: Theme.colors.primaryDark,
     fontWeight: '600',
     flex: 1,
+  },
+  moveLocationPill: {
+    ...Theme.typography.caption,
+    color: Theme.colors.primary,
+    fontWeight: '700',
   },
   description: {
     ...Theme.typography.subtext,

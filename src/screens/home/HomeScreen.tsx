@@ -14,6 +14,7 @@ import {
   MapPin,
   Clock,
   Trash2,
+  Edit3,
 } from 'lucide-react-native';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { Card } from '../../components/common/Card';
@@ -22,14 +23,16 @@ import { useAuth } from '../../context/AuthContext';
 import { useBelongings } from '../../context/BelongingsContext';
 import { useNavigation } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { AppTabParamList } from '../../types';
+import { AppTabParamList, BelongingItem } from '../../types';
 import { VoiceSearchModal } from '../../components/common/VoiceSearchModal';
+import { EditItemModal } from '../../components/common/EditItemModal';
 
 export const HomeScreen: React.FC = () => {
   const { profile } = useAuth();
   const { items, deleteItem } = useBelongings();
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
+  const [itemForEdit, setItemForEdit] = useState<BelongingItem | null>(null);
 
   // Format relative time
   const getRelativeTime = (isoString: string) => {
@@ -156,22 +159,33 @@ export const HomeScreen: React.FC = () => {
                     <Clock size={12} color={Theme.colors.textMuted} />
                     <Text style={styles.timeText}>{getRelativeTime(item.createdAt)}</Text>
                     <TouchableOpacity
-                      onPress={() => deleteItem(item.id)}
-                      style={{ marginLeft: 6 }}
+                      onPress={() => setItemForEdit(item)}
+                      style={styles.actionIconBtn}
                     >
-                      <Trash2 size={13} color={Theme.colors.textMuted} />
+                      <Edit3 size={13} color={Theme.colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => deleteItem(item.id)}
+                      style={styles.actionIconBtn}
+                    >
+                      <Trash2 size={13} color={Theme.colors.danger} />
                     </TouchableOpacity>
                   </View>
                 </View>
 
                 <Text style={styles.itemName}>{item.name}</Text>
 
-                <View style={styles.locationWrapper}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setItemForEdit(item)}
+                  style={styles.locationWrapper}
+                >
                   <MapPin size={14} color={Theme.colors.primary} />
                   <Text style={styles.locationPath} numberOfLines={1}>
-                    {item.locationPath || 'Location not specified'}
+                    {item.locationPath || 'Tap to set location'}
                   </Text>
-                </View>
+                  <Text style={styles.moveHint}>Move</Text>
+                </TouchableOpacity>
               </View>
             </View>
           </Card>
@@ -204,9 +218,16 @@ export const HomeScreen: React.FC = () => {
       <VoiceSearchModal
         visible={isVoiceOpen}
         onClose={() => setIsVoiceOpen(false)}
-        onVoiceResult={(transcript) => {
+        onVoiceResult={() => {
           navigation.navigate('SearchTab');
         }}
+      />
+
+      {/* Edit / Move Belonging Modal */}
+      <EditItemModal
+        item={itemForEdit}
+        visible={itemForEdit !== null}
+        onClose={() => setItemForEdit(null)}
       />
     </ScreenContainer>
   );
@@ -347,6 +368,10 @@ const styles = StyleSheet.create({
     ...Theme.typography.caption,
     color: Theme.colors.textMuted,
   },
+  actionIconBtn: {
+    padding: 3,
+    marginLeft: 4,
+  },
   itemName: {
     ...Theme.typography.bodyBold,
     color: Theme.colors.textPrimary,
@@ -365,6 +390,11 @@ const styles = StyleSheet.create({
     ...Theme.typography.subtext,
     color: Theme.colors.textSecondary,
     flex: 1,
+  },
+  moveHint: {
+    ...Theme.typography.caption,
+    color: Theme.colors.primary,
+    fontWeight: '700',
   },
   locationsGrid: {
     flexDirection: 'row',
