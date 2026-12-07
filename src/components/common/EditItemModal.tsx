@@ -8,6 +8,8 @@ import {
   ScrollView,
   Platform,
   Alert,
+  Image,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {
   X,
@@ -16,28 +18,36 @@ import {
   CheckCircle2,
   History,
   ArrowRight,
-  Layers,
+  Camera,
+  Upload,
+  Image as ImageIcon,
 } from 'lucide-react-native';
 import { Input } from './Input';
 import { Button } from './Button';
-import { Card } from './Card';
 import { Theme } from '../../constants/theme';
-import { DEFAULT_CATEGORIES } from '../../constants/categories';
 import { BelongingItem, ItemLocationHistory } from '../../types';
 import { useBelongings } from '../../context/BelongingsContext';
+import { capturePhotoFromCamera, pickPhotoFromLibrary } from '../../utils/imagePicker';
+
+export type EditModalTab = 'move' | 'photos' | 'history';
 
 interface EditItemModalProps {
   item: BelongingItem | null;
   visible: boolean;
+  initialTab?: EditModalTab;
   onClose: () => void;
 }
+
+const MAX_PHOTOS = 2;
 
 export const EditItemModal: React.FC<EditItemModalProps> = ({
   item,
   visible,
+  initialTab = 'move',
   onClose,
 }) => {
-  const { updateItem } = useBelongings();
+  const { items, updateItem } = useBelongings();
+  const currentItem = item ? items.find((i) => i.id === item.id) || item : null;
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
@@ -45,22 +55,53 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
   const [moveReason, setMoveReason] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'move' | 'history'>('move');
+  const [photoSavedNotice, setPhotoSavedNotice] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<EditModalTab>(initialTab);
 
   useEffect(() => {
-    if (item) {
-      setName(item.name);
-      setCategory(item.category);
-      setLocationPath(item.locationPath || '');
-      setDescription(item.description || '');
-      setTags(item.tags ? item.tags.join(', ') : '');
+    if (visible && currentItem) {
+      setName(currentItem.name);
+      setCategory(currentItem.category);
+      setLocationPath(currentItem.locationPath || '');
+      setDescription(currentItem.description || '');
+      setTags(currentItem.tags ? currentItem.tags.join(', ') : '');
+      setPhotos(currentItem.photos || []);
       setMoveReason('');
-      setActiveTab('move');
+      setPhotoSavedNotice(null);
+      setActiveTab(initialTab);
     }
-  }, [item, visible]);
+  }, [currentItem?.id, visible, initialTab]);
 
-  if (!item) return null;
+  if (!currentItem) return null;
+
+  const persistPhotos = async (nextPhotos: string[], notice: string) => {
+    setPhotos(nextPhotos);
+    await updateItem(currentItem.id, { photos: nextPhotos });
+    setPhotoSavedNotice(notice);
+  };
+
+  const handleAddPhotoFromCamera = async () => {
+    if (photos.length >= MAX_PHOTOS) return;
+    const result = await capturePhotoFromCamera();
+    if (!result.canceled && result.uri) {
+      await persistPhotos([...photos, result.uri], 'Photo captured and saved to this item.');
+    }
+  };
+
+  const handleAddPhotoFromGallery = async () => {
+    if (photos.length >= MAX_PHOTOS) return;
+    const result = await pickPhotoFromLibrary();
+    if (!result.canceled && result.uri) {
+      await persistPhotos([...photos, result.uri], 'Photo uploaded and saved to this item.');
+    }
+  };
+
+  const handleRemovePhoto = async (index: number) => {
+    const nextPhotos = photos.filter((_, idx) => idx !== index);
+    await persistPhotos(nextPhotos, 'Photo removed from this item.');
+  };
 
   const handleUpdate = async () => {
     if (!name.trim()) {
@@ -88,31 +129,32 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
         .map((t) => t.trim().toLowerCase())
         .filter((t) => t.length > 0);
 
-      const hasLocationChanged = item.locationPath !== locationPath.trim();
+      const hasLocationChanged = currentItem.locationPath !== locationPath.trim();
 
-      const existingHistory: ItemLocationHistory[] = item.history || [];
+      const existingHistory: ItemLocationHistory[] = currentItem.history || [];
       const updatedHistory: ItemLocationHistory[] = [...existingHistory];
 
       if (hasLocationChanged) {
         updatedHistory.unshift({
           id: 'hist_' + Date.now().toString(),
-          itemId: item.id,
-          userId: item.userId,
+          itemId: currentItem.id,
+          userId: currentItem.userId,
           fromLocationId: null,
           toLocationId: null,
-          fromPath: item.locationPath || 'Initial Location',
+          fromPath: currentItem.locationPath || 'Initial Location',
           toPath: locationPath.trim(),
           notes: moveReason.trim() || 'Location updated by owner',
           movedAt: new Date().toISOString(),
         });
       }
 
-      await updateItem(item.id, {
+      await updateItem(currentItem.id, {
         name: name.trim(),
         category,
         locationPath: locationPath.trim(),
         description: description.trim(),
         tags: parsedTags,
+        photos,
         history: updatedHistory,
       });
 
@@ -120,7 +162,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
         window.alert(`Updated! "${name.trim()}" is now recorded at "${locationPath.trim()}".`);
       } else {
         Alert.alert(
-          'Location Updated',
+          'Item Updated',
           `"${name.trim()}" is now recorded at "${locationPath.trim()}".`
         );
       }
@@ -148,14 +190,17 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <View style={styles.modalCard}>
           {/* Header */}
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Move / Edit Belonging</Text>
               <Text style={styles.subtitle} numberOfLines={1}>
-                {item.name}
+                {currentItem.name}
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -163,14 +208,14 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Sub Tabs: Move vs History */}
+          {/* Sub Tabs: Move vs Photos vs History */}
           <View style={styles.subTabs}>
             <TouchableOpacity
               onPress={() => setActiveTab('move')}
               style={[styles.subTab, activeTab === 'move' && styles.subTabActive]}
             >
               <MapPin
-                size={16}
+                size={15}
                 color={activeTab === 'move' ? Theme.colors.primary : Theme.colors.textMuted}
               />
               <Text
@@ -179,7 +224,25 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
                   activeTab === 'move' && styles.subTabTextActive,
                 ]}
               >
-                Change Location
+                Edit / Move
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setActiveTab('photos')}
+              style={[styles.subTab, activeTab === 'photos' && styles.subTabActive]}
+            >
+              <Camera
+                size={15}
+                color={activeTab === 'photos' ? Theme.colors.primary : Theme.colors.textMuted}
+              />
+              <Text
+                style={[
+                  styles.subTabText,
+                  activeTab === 'photos' && styles.subTabTextActive,
+                ]}
+              >
+                Photos ({photos.length}/{MAX_PHOTOS})
               </Text>
             </TouchableOpacity>
 
@@ -188,7 +251,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
               style={[styles.subTab, activeTab === 'history' && styles.subTabActive]}
             >
               <History
-                size={16}
+                size={15}
                 color={activeTab === 'history' ? Theme.colors.primary : Theme.colors.textMuted}
               />
               <Text
@@ -197,7 +260,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
                   activeTab === 'history' && styles.subTabTextActive,
                 ]}
               >
-                Move History ({item.history ? item.history.length : 0})
+                History ({currentItem.history ? currentItem.history.length : 0})
               </Text>
             </TouchableOpacity>
           </View>
@@ -205,9 +268,10 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={true}
             contentContainerStyle={styles.scrollContent}
           >
-            {activeTab === 'move' ? (
+            {activeTab === 'move' && (
               <View>
                 {/* Current Location Badge */}
                 <View style={styles.currentLocCard}>
@@ -215,10 +279,34 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
                   <View style={styles.currentLocRow}>
                     <MapPin size={16} color={Theme.colors.primary} />
                     <Text style={styles.currentLocText}>
-                      {item.locationPath || 'Not set'}
+                      {currentItem.locationPath || 'Not set'}
                     </Text>
                   </View>
                 </View>
+
+                {/* Quick Photo Shortcut */}
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setActiveTab('photos')}
+                  style={styles.photoShortcutRow}
+                >
+                  <View style={styles.photoShortcutLeft}>
+                    <Camera size={18} color={Theme.colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.photoShortcutTitle}>
+                        {photos.length > 0
+                          ? `${photos.length} photo(s) attached`
+                          : 'No photo added yet'}
+                      </Text>
+                      <Text style={styles.photoShortcutSubtext}>
+                        {photos.length > 0
+                          ? 'Tap to view, add another, or replace'
+                          : 'Tap to snap a photo or upload from gallery'}
+                      </Text>
+                    </View>
+                  </View>
+                  <ArrowRight size={16} color={Theme.colors.primary} />
+                </TouchableOpacity>
 
                 {/* New Location Path Input */}
                 <Input
@@ -296,11 +384,104 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
                   style={{ marginTop: Theme.spacing.md }}
                 />
               </View>
-            ) : (
+            )}
+
+            {activeTab === 'photos' && (
+              <View>
+                {photoSavedNotice && (
+                  <View style={styles.photoNoticeBanner}>
+                    <CheckCircle2 size={16} color={Theme.colors.success} />
+                    <Text style={styles.photoNoticeText}>{photoSavedNotice}</Text>
+                  </View>
+                )}
+
+                <Text style={styles.photosHint}>
+                  Attach up to {MAX_PHOTOS} photos (e.g., one of the item and one of the storage shelf or folder). Changes are saved automatically.
+                </Text>
+
+                {photos.length < MAX_PHOTOS && (
+                  <View style={styles.cameraActionRow}>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={handleAddPhotoFromCamera}
+                      style={styles.cameraActionButton}
+                    >
+                      <View style={styles.cameraIconCircle}>
+                        <Camera size={24} color={Theme.colors.primary} />
+                      </View>
+                      <Text style={styles.cameraActionTitle}>
+                        {Platform.OS === 'web' ? 'Use Webcam' : 'Click Photo'}
+                      </Text>
+                      <Text style={styles.cameraActionSubtext}>
+                        {Platform.OS === 'web' ? 'Snap with camera' : 'Open phone camera'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={handleAddPhotoFromGallery}
+                      style={styles.cameraActionButton}
+                    >
+                      <View style={[styles.cameraIconCircle, { backgroundColor: '#F3E8FF' }]}>
+                        <Upload size={24} color="#7C3AED" />
+                      </View>
+                      <Text style={styles.cameraActionTitle}>Choose Photo</Text>
+                      <Text style={styles.cameraActionSubtext}>
+                        Pick from gallery or files
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {photos.length > 0 ? (
+                  <View style={styles.photoGallery}>
+                    {photos.map((uri, idx) => (
+                      <View key={uri + idx} style={styles.photoCard}>
+                        <View style={styles.photoCardHeader}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <ImageIcon size={15} color={Theme.colors.primary} />
+                            <Text style={styles.photoCardLabel}>Photo {idx + 1}</Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => handleRemovePhoto(idx)}
+                            style={styles.removePhotoBtn}
+                          >
+                            <X size={15} color={Theme.colors.danger} />
+                            <Text style={styles.removePhotoText}>Remove</Text>
+                          </TouchableOpacity>
+                        </View>
+                        <Image
+                          source={{ uri }}
+                          style={styles.photoImage}
+                          resizeMode="cover"
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={styles.emptyPhotos}>
+                    <ImageIcon size={36} color={Theme.colors.textMuted} />
+                    <Text style={styles.emptyHistoryTitle}>No photos attached yet</Text>
+                    <Text style={styles.emptyHistorySubtext}>
+                      Tap Click Photo or Choose Photo above to attach a visual reference for this belonging.
+                    </Text>
+                  </View>
+                )}
+
+                <Button
+                  title="Done"
+                  variant="secondary"
+                  onPress={onClose}
+                  style={{ marginTop: Theme.spacing.md }}
+                />
+              </View>
+            )}
+
+            {activeTab === 'history' && (
               /* Location History Timeline */
               <View style={styles.historyContainer}>
-                {item.history && item.history.length > 0 ? (
-                  item.history.map((h, idx) => (
+                {currentItem.history && currentItem.history.length > 0 ? (
+                  currentItem.history.map((h, idx) => (
                     <View key={h.id || idx} style={styles.historyCard}>
                       <View style={styles.historyHeader}>
                         <Clock size={13} color={Theme.colors.textMuted} />
@@ -335,7 +516,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
             )}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -385,7 +566,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: Theme.spacing.sm,
     borderRadius: Theme.borderRadius.md,
   },
@@ -402,7 +583,7 @@ const styles = StyleSheet.create({
     color: Theme.colors.primary,
   },
   scrollContent: {
-    paddingBottom: 60,
+    paddingBottom: 90,
   },
   currentLocCard: {
     backgroundColor: Theme.colors.primaryLight,
@@ -428,6 +609,33 @@ const styles = StyleSheet.create({
     ...Theme.typography.bodyBold,
     color: Theme.colors.primaryDark,
     flex: 1,
+  },
+  photoShortcutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Theme.colors.background,
+    borderWidth: 1,
+    borderColor: Theme.colors.border,
+    borderRadius: Theme.borderRadius.md,
+    padding: Theme.spacing.md,
+    marginBottom: Theme.spacing.md,
+  },
+  photoShortcutLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Theme.spacing.sm,
+    flex: 1,
+  },
+  photoShortcutTitle: {
+    ...Theme.typography.subtext,
+    fontWeight: '700',
+    color: Theme.colors.textPrimary,
+  },
+  photoShortcutSubtext: {
+    ...Theme.typography.caption,
+    color: Theme.colors.textMuted,
+    marginTop: 1,
   },
   presetsContainer: {
     marginBottom: Theme.spacing.md,
@@ -472,6 +680,103 @@ const styles = StyleSheet.create({
     ...Theme.typography.bodyBold,
     color: Theme.colors.textPrimary,
     marginBottom: Theme.spacing.sm,
+  },
+  photoNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Theme.colors.successLight,
+    padding: Theme.spacing.md,
+    borderRadius: Theme.borderRadius.md,
+    marginBottom: Theme.spacing.md,
+  },
+  photoNoticeText: {
+    ...Theme.typography.caption,
+    color: '#065F46',
+    fontWeight: '600',
+    flex: 1,
+  },
+  photosHint: {
+    ...Theme.typography.subtext,
+    color: Theme.colors.textSecondary,
+    marginBottom: Theme.spacing.md,
+  },
+  cameraActionRow: {
+    flexDirection: 'row',
+    gap: Theme.spacing.md,
+    marginBottom: Theme.spacing.lg,
+  },
+  cameraActionButton: {
+    flex: 1,
+    alignItems: 'center',
+    padding: Theme.spacing.md,
+    backgroundColor: Theme.colors.background,
+    borderRadius: Theme.borderRadius.lg,
+    borderWidth: 1.5,
+    borderColor: Theme.colors.border,
+  },
+  cameraIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Theme.colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Theme.spacing.xs,
+  },
+  cameraActionTitle: {
+    ...Theme.typography.bodyBold,
+    color: Theme.colors.textPrimary,
+  },
+  cameraActionSubtext: {
+    ...Theme.typography.caption,
+    color: Theme.colors.textMuted,
+    textAlign: 'center',
+    marginTop: 2,
+  },
+  photoGallery: {
+    gap: Theme.spacing.md,
+  },
+  photoCard: {
+    backgroundColor: Theme.colors.background,
+    borderRadius: Theme.borderRadius.md,
+    padding: Theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: Theme.colors.border,
+  },
+  photoCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Theme.spacing.xs,
+  },
+  photoCardLabel: {
+    ...Theme.typography.caption,
+    fontWeight: '700',
+    color: Theme.colors.textPrimary,
+  },
+  removePhotoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    padding: 4,
+  },
+  removePhotoText: {
+    ...Theme.typography.caption,
+    color: Theme.colors.danger,
+    fontWeight: '600',
+  },
+  photoImage: {
+    width: '100%',
+    height: 190,
+    borderRadius: Theme.borderRadius.sm,
+    backgroundColor: Theme.colors.borderLight,
+  },
+  emptyPhotos: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Theme.spacing.xl,
+    paddingHorizontal: Theme.spacing.lg,
   },
   historyContainer: {
     paddingVertical: Theme.spacing.sm,

@@ -10,14 +10,14 @@ import {
   Platform,
   Image,
 } from 'react-native';
-import { Search, Mic, MapPin, Tag, X, Trash2, Edit3 } from 'lucide-react-native';
+import { Search, Mic, MapPin, Tag, X, Trash2, Edit3, Camera } from 'lucide-react-native';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { Card } from '../../components/common/Card';
 import { Theme } from '../../constants/theme';
 import { DEFAULT_CATEGORIES } from '../../constants/categories';
 import { useBelongings } from '../../context/BelongingsContext';
 import { VoiceSearchModal } from '../../components/common/VoiceSearchModal';
-import { EditItemModal } from '../../components/common/EditItemModal';
+import { EditItemModal, EditModalTab } from '../../components/common/EditItemModal';
 import { BelongingItem } from '../../types';
 
 export const SearchScreen: React.FC = () => {
@@ -25,7 +25,7 @@ export const SearchScreen: React.FC = () => {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
-  const [itemForEdit, setItemForEdit] = useState<BelongingItem | null>(null);
+  const [editState, setEditState] = useState<{ item: BelongingItem; tab: EditModalTab } | null>(null);
 
   const filteredResults = items.filter((item) => {
     const q = query.trim().toLowerCase();
@@ -160,13 +160,23 @@ export const SearchScreen: React.FC = () => {
         renderItem={({ item }) => (
           <Card style={styles.resultCard}>
             <View style={styles.cardRow}>
-              {item.photos && item.photos.length > 0 && (
-                <Image
-                  source={{ uri: item.photos[0] }}
-                  style={styles.thumbnail}
-                  resizeMode="cover"
-                />
-              )}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setEditState({ item, tab: 'photos' })}
+              >
+                {item.photos && item.photos.length > 0 ? (
+                  <Image
+                    source={{ uri: item.photos[0] }}
+                    style={styles.thumbnail}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.addPhotoBox}>
+                    <Camera size={20} color={Theme.colors.primary} />
+                    <Text style={styles.addPhotoBoxText}>Add Pic</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
               <View style={styles.cardMain}>
                 <View style={styles.cardHeader}>
                   <Text style={styles.itemName}>{item.name}</Text>
@@ -175,7 +185,13 @@ export const SearchScreen: React.FC = () => {
                       <Text style={styles.categoryBadgeText}>{item.category}</Text>
                     </View>
                     <TouchableOpacity
-                      onPress={() => setItemForEdit(item)}
+                      onPress={() => setEditState({ item, tab: 'photos' })}
+                      style={styles.iconBtn}
+                    >
+                      <Camera size={15} color={Theme.colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setEditState({ item, tab: 'move' })}
                       style={styles.iconBtn}
                     >
                       <Edit3 size={15} color={Theme.colors.primary} />
@@ -191,7 +207,7 @@ export const SearchScreen: React.FC = () => {
 
                 <TouchableOpacity
                   activeOpacity={0.7}
-                  onPress={() => setItemForEdit(item)}
+                  onPress={() => setEditState({ item, tab: 'move' })}
                   style={styles.locationContainer}
                 >
                   <MapPin size={15} color={Theme.colors.primary} />
@@ -230,9 +246,10 @@ export const SearchScreen: React.FC = () => {
 
       {/* Edit / Move Belonging Modal */}
       <EditItemModal
-        item={itemForEdit}
-        visible={itemForEdit !== null}
-        onClose={() => setItemForEdit(null)}
+        item={editState?.item || null}
+        visible={editState !== null}
+        initialTab={editState?.tab || 'move'}
+        onClose={() => setEditState(null)}
       />
     </ScreenContainer>
   );
@@ -341,6 +358,24 @@ const styles = StyleSheet.create({
     borderRadius: Theme.borderRadius.md,
     backgroundColor: Theme.colors.borderLight,
     marginTop: 2,
+  },
+  addPhotoBox: {
+    width: 68,
+    height: 68,
+    borderRadius: Theme.borderRadius.md,
+    backgroundColor: Theme.colors.primaryLight,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Theme.colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+    gap: 2,
+  },
+  addPhotoBoxText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Theme.colors.primary,
   },
   cardMain: {
     flex: 1,

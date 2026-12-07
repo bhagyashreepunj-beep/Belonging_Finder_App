@@ -25,7 +25,6 @@ import {
   Send,
   Volume2,
 } from 'lucide-react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
@@ -37,6 +36,7 @@ import { useNavigation } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { AppTabParamList } from '../../types';
 import { parseNaturalSpeech } from '../../utils/nlpParser';
+import { capturePhotoFromCamera, pickPhotoFromLibrary } from '../../utils/imagePicker';
 
 type EntryMode = 'manual' | 'voice' | 'camera';
 
@@ -179,60 +179,23 @@ export const AddScreen: React.FC = () => {
 
   // Camera & Image Picker Handlers
   const handleTakePhoto = async () => {
-    try {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        if (Platform.OS === 'web') {
-          window.alert('Camera permission is required to capture photos.');
-        } else {
-          Alert.alert('Permission Required', 'Camera permission is required to take photos.');
-        }
-        return;
+    const result = await capturePhotoFromCamera();
+    if (!result.canceled && result.uri) {
+      setPhotoUri(result.uri);
+      if (!name.trim() && mode === 'camera') {
+        setName('Captured Belonging Photo');
+        setTags('photo-verified, personal-item');
       }
-
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.7,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const uri = result.assets[0].uri;
-        setPhotoUri(uri);
-        if (!name.trim()) {
-          setName('Captured Belonging Photo');
-          setTags('photo-verified, personal-item');
-        }
-      }
-    } catch (err: any) {
-      console.warn('Camera capture error:', err);
-      handlePickImage();
     }
   };
 
   const handlePickImage = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.7,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const uri = result.assets[0].uri;
-        setPhotoUri(uri);
-        if (!name.trim()) {
-          setName('Stored Belonging Photo');
-          setTags('photo-verified, personal-item');
-        }
-      }
-    } catch (err: any) {
-      if (Platform.OS === 'web') {
-        window.alert('Could not open file picker: ' + (err?.message || 'Error'));
-      } else {
-        Alert.alert('Error', err?.message || 'Failed to select image.');
+    const result = await pickPhotoFromLibrary();
+    if (!result.canceled && result.uri) {
+      setPhotoUri(result.uri);
+      if (!name.trim() && mode === 'camera') {
+        setName('Stored Belonging Photo');
+        setTags('photo-verified, personal-item');
       }
     }
   };
@@ -601,6 +564,32 @@ export const AddScreen: React.FC = () => {
           helperText="Helps you quickly find this item using multiple keywords"
         />
 
+        {mode !== 'camera' && !photoUri && (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Photograph (Optional — can also add later)</Text>
+            <View style={styles.inlinePhotoRow}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={handleTakePhoto}
+                style={styles.inlinePhotoBtn}
+              >
+                <Camera size={16} color={Theme.colors.primary} />
+                <Text style={styles.inlinePhotoBtnText}>Click Photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={handlePickImage}
+                style={styles.inlinePhotoBtn}
+              >
+                <Upload size={16} color="#7C3AED" />
+                <Text style={[styles.inlinePhotoBtnText, { color: '#7C3AED' }]}>
+                  Choose Photo
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         <Button
           title="Save to Memory"
           onPress={handleSave}
@@ -956,5 +945,26 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     marginTop: Theme.spacing.md,
+  },
+  inlinePhotoRow: {
+    flexDirection: 'row',
+    gap: Theme.spacing.sm,
+  },
+  inlinePhotoBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Theme.colors.background,
+    borderWidth: 1,
+    borderColor: Theme.colors.border,
+    borderRadius: Theme.borderRadius.md,
+    paddingVertical: Theme.spacing.sm + 2,
+  },
+  inlinePhotoBtnText: {
+    ...Theme.typography.caption,
+    fontWeight: '700',
+    color: Theme.colors.primary,
   },
 });

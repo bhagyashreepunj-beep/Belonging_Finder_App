@@ -25,14 +25,14 @@ import { useNavigation } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { AppTabParamList, BelongingItem } from '../../types';
 import { VoiceSearchModal } from '../../components/common/VoiceSearchModal';
-import { EditItemModal } from '../../components/common/EditItemModal';
+import { EditItemModal, EditModalTab } from '../../components/common/EditItemModal';
 
 export const HomeScreen: React.FC = () => {
   const { profile } = useAuth();
   const { items, deleteItem } = useBelongings();
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
-  const [itemForEdit, setItemForEdit] = useState<BelongingItem | null>(null);
+  const [editState, setEditState] = useState<{ item: BelongingItem; tab: EditModalTab } | null>(null);
 
   // Format relative time
   const getRelativeTime = (isoString: string) => {
@@ -143,13 +143,23 @@ export const HomeScreen: React.FC = () => {
         {items.slice(0, 5).map((item) => (
           <Card key={item.id} style={styles.itemCard}>
             <View style={styles.cardRow}>
-              {item.photos && item.photos.length > 0 && (
-                <Image
-                  source={{ uri: item.photos[0] }}
-                  style={styles.itemThumbnail}
-                  resizeMode="cover"
-                />
-              )}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setEditState({ item, tab: 'photos' })}
+              >
+                {item.photos && item.photos.length > 0 ? (
+                  <Image
+                    source={{ uri: item.photos[0] }}
+                    style={styles.itemThumbnail}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.addPhotoBox}>
+                    <Camera size={20} color={Theme.colors.primary} />
+                    <Text style={styles.addPhotoBoxText}>Add Pic</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
               <View style={styles.cardContent}>
                 <View style={styles.itemHeader}>
                   <View style={styles.categoryTag}>
@@ -159,7 +169,13 @@ export const HomeScreen: React.FC = () => {
                     <Clock size={12} color={Theme.colors.textMuted} />
                     <Text style={styles.timeText}>{getRelativeTime(item.createdAt)}</Text>
                     <TouchableOpacity
-                      onPress={() => setItemForEdit(item)}
+                      onPress={() => setEditState({ item, tab: 'photos' })}
+                      style={styles.actionIconBtn}
+                    >
+                      <Camera size={13} color={Theme.colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setEditState({ item, tab: 'move' })}
                       style={styles.actionIconBtn}
                     >
                       <Edit3 size={13} color={Theme.colors.primary} />
@@ -177,7 +193,7 @@ export const HomeScreen: React.FC = () => {
 
                 <TouchableOpacity
                   activeOpacity={0.7}
-                  onPress={() => setItemForEdit(item)}
+                  onPress={() => setEditState({ item, tab: 'move' })}
                   style={styles.locationWrapper}
                 >
                   <MapPin size={14} color={Theme.colors.primary} />
@@ -225,9 +241,10 @@ export const HomeScreen: React.FC = () => {
 
       {/* Edit / Move Belonging Modal */}
       <EditItemModal
-        item={itemForEdit}
-        visible={itemForEdit !== null}
-        onClose={() => setItemForEdit(null)}
+        item={editState?.item || null}
+        visible={editState !== null}
+        initialTab={editState?.tab || 'move'}
+        onClose={() => setEditState(null)}
       />
     </ScreenContainer>
   );
@@ -338,6 +355,23 @@ const styles = StyleSheet.create({
     height: 64,
     borderRadius: Theme.borderRadius.md,
     backgroundColor: Theme.colors.borderLight,
+  },
+  addPhotoBox: {
+    width: 64,
+    height: 64,
+    borderRadius: Theme.borderRadius.md,
+    backgroundColor: Theme.colors.primaryLight,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Theme.colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  addPhotoBoxText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Theme.colors.primary,
   },
   cardContent: {
     flex: 1,
