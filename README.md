@@ -1,4 +1,4 @@
-# Belongings Finder Mobile Application
+# Search & Found
 ### Personal Belongings Finder – AI-Powered Memory & Inventory Assistant
 
 Built with **React Native (Expo SDK 58)**, **TypeScript**, and **Supabase (PostgreSQL + RLS)**.

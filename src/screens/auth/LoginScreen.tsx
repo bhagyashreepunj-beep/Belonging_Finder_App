@@ -67,7 +67,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.iconCircle}>
           <ShieldCheck size={36} color={Theme.colors.primary} />
         </View>
-        <Text style={styles.title}>Belongings Finder</Text>
+        <Text style={styles.title}>Search & Found</Text>
         <Text style={styles.subtitle}>
           Your intelligent memory assistant. Never lose track of where you kept anything.
         </Text>
