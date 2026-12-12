@@ -29,6 +29,7 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
   const validate = () => {
     setErrorMessage(null);
+    const cleanEmail = email.trim();
     const errs: {
       fullName?: string;
       email?: string;
@@ -39,9 +40,9 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
     if (!fullName.trim()) {
       errs.fullName = 'Full name is required';
     }
-    if (!email.trim()) {
+    if (!cleanEmail) {
       errs.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
+    } else if (!/\S+@\S+\.\S+/.test(cleanEmail)) {
       errs.email = 'Please enter a valid email address';
     }
     if (!password) {

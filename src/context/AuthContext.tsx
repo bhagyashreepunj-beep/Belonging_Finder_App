@@ -22,6 +22,8 @@ interface AuthContextType {
   signUp: (email: string, password: string, fullName?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   enableDemoMode: () => Promise<void>;
+  getLocalAccounts: () => Promise<{ email: string; fullName: string }[]>;
+  resetPassword: (email: string, newPassword?: string) => Promise<{ error: Error | null; message?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -271,6 +273,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const getLocalAccounts = async (): Promise<{ email: string; fullName: string }[]> => {
+    try {
+      const accountsJson = await AsyncStorage.getItem(LOCAL_ACCOUNTS_KEY);
+      const accounts: StoredAccount[] = accountsJson ? JSON.parse(accountsJson) : [];
+      return accounts.map((a) => ({ email: a.email, fullName: a.fullName }));
+    } catch {
+      return [];
+    }
+  };
+
+  const resetPassword = async (
+    email: string,
+    newPassword?: string
+  ): Promise<{ error: Error | null; message?: string }> => {
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (isSupabaseConfigured) {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+      if (error) {
+        return { error: new Error(error.message) };
+      }
+      return {
+        error: null,
+        message: 'Password reset email sent! Please check your inbox.',
+      };
+    }
+
+    try {
+      const accountsJson = await AsyncStorage.getItem(LOCAL_ACCOUNTS_KEY);
+      const accounts: StoredAccount[] = accountsJson ? JSON.parse(accountsJson) : [];
+      const idx = accounts.findIndex((a) => a.email.toLowerCase() === cleanEmail);
+
+      if (idx === -1) {
+        return {
+          error: new Error(
+            'No local account found with that email on this device. You can create a new account via Sign Up.'
+          ),
+        };
+      }
+
+      if (!newPassword || newPassword.length < 6) {
+        return { error: new Error('New password must be at least 6 characters.') };
+      }
+
+      accounts[idx] = { ...accounts[idx], passwordHash: newPassword };
+      await AsyncStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+
+      return {
+        error: null,
+        message: 'Password updated! You can now sign in with your new password.',
+      };
+    } catch (err: any) {
+      return { error: new Error(err?.message || 'Failed to reset password.') };
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -283,6 +341,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signUp,
         signOut,
         enableDemoMode,
+        getLocalAccounts,
+        resetPassword,
       }}
     >
       {children}

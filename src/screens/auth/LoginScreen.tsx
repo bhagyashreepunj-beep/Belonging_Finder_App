@@ -22,10 +22,11 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
   const validate = () => {
     setErrorMessage(null);
+    const cleanEmail = email.trim();
     const errs: { email?: string; password?: string } = {};
-    if (!email.trim()) {
+    if (!cleanEmail) {
       errs.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
+    } else if (!/\S+@\S+\.\S+/.test(cleanEmail)) {
       errs.email = 'Please enter a valid email address';
     }
     if (!password) {
@@ -108,6 +109,13 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
           leftIcon={<Lock size={20} color={Theme.colors.textMuted} />}
         />
 
+        <TouchableOpacity
+          onPress={() => navigation.navigate('ForgotPassword')}
+          style={styles.forgotLinkContainer}
+        >
+          <Text style={styles.forgotLink}>Forgot email or password?</Text>
+        </TouchableOpacity>
+
         <Button
           title="Sign In"
           onPress={handleLogin}
@@ -115,12 +123,12 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
           style={styles.signInButton}
         />
 
-        <View style={styles.registerPrompt}>
-          <Text style={styles.registerText}>Don't have an account? </Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-            <Text style={styles.registerLink}>Sign Up</Text>
-          </TouchableOpacity>
-        </View>
+        <Button
+          title="Create New Account"
+          variant="secondary"
+          onPress={() => navigation.navigate('Register')}
+          style={styles.createAccountButton}
+        />
       </Card>
 
       <View style={styles.dividerContainer}>
@@ -187,8 +195,20 @@ const styles = StyleSheet.create({
   formCard: {
     marginBottom: Theme.spacing.lg,
   },
+  forgotLinkContainer: {
+    alignSelf: 'flex-end',
+    marginBottom: Theme.spacing.md,
+  },
+  forgotLink: {
+    ...Theme.typography.caption,
+    color: Theme.colors.primary,
+    fontWeight: '600',
+  },
   signInButton: {
-    marginTop: Theme.spacing.sm,
+    marginTop: Theme.spacing.xs,
+  },
+  createAccountButton: {
+    marginTop: Theme.spacing.md,
   },
   registerPrompt: {
     flexDirection: 'row',

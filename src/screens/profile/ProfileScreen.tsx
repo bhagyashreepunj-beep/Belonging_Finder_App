@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   Alert,
   Switch,
+  Platform,
 } from 'react-native';
 import {
   User,
@@ -30,10 +31,16 @@ export const ProfileScreen: React.FC = () => {
   const [biometricsEnabled, setBiometricsEnabled] = useState(true);
 
   const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log Out', style: 'destructive', onPress: signOut },
-    ]);
+    if (Platform.OS === 'web') {
+      if (window.confirm('Are you sure you want to log out?')) {
+        signOut();
+      }
+    } else {
+      Alert.alert('Sign Out', 'Are you sure you want to log out?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Log Out', style: 'destructive', onPress: signOut },
+      ]);
+    }
   };
 
   return (
@@ -67,6 +74,15 @@ export const ProfileScreen: React.FC = () => {
           </View>
         </View>
       </Card>
+
+      {isDemoMode && (
+        <Button
+          title="Exit Demo & Sign Up / Recover Account"
+          variant="outline"
+          onPress={signOut}
+          style={{ marginBottom: Theme.spacing.md }}
+        />
+      )}
 
       {/* Security & Vault Section */}
       <View style={styles.sectionTitleRow}>
