@@ -179,11 +179,12 @@ export const SearchScreen: React.FC = () => {
               </TouchableOpacity>
               <View style={styles.cardMain}>
                 <View style={styles.cardHeader}>
-                  <Text style={styles.itemName}>{item.name}</Text>
+                  <View style={styles.categoryBadge}>
+                    <Text style={styles.categoryBadgeText} numberOfLines={1}>
+                      {item.category}
+                    </Text>
+                  </View>
                   <View style={styles.headerRight}>
-                    <View style={styles.categoryBadge}>
-                      <Text style={styles.categoryBadgeText}>{item.category}</Text>
-                    </View>
                     <TouchableOpacity
                       onPress={() => setEditState({ item, tab: 'photos' })}
                       style={styles.iconBtn}
@@ -204,6 +205,8 @@ export const SearchScreen: React.FC = () => {
                     </TouchableOpacity>
                   </View>
                 </View>
+
+                <Text style={styles.itemName}>{item.name}</Text>
 
                 <TouchableOpacity
                   activeOpacity={0.7}
@@ -379,11 +382,12 @@ const styles = StyleSheet.create({
   },
   cardMain: {
     flex: 1,
+    minWidth: 0,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     marginBottom: Theme.spacing.xs,
     gap: Theme.spacing.sm,
   },
@@ -391,6 +395,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexShrink: 0,
   },
   iconBtn: {
     padding: 3,
@@ -398,13 +403,14 @@ const styles = StyleSheet.create({
   itemName: {
     ...Theme.typography.bodyBold,
     color: Theme.colors.textPrimary,
-    flex: 1,
+    marginBottom: Theme.spacing.xs,
   },
   categoryBadge: {
     backgroundColor: Theme.colors.borderLight,
     paddingHorizontal: Theme.spacing.sm,
     paddingVertical: 3,
     borderRadius: Theme.borderRadius.sm,
+    flexShrink: 1,
   },
   categoryBadgeText: {
     ...Theme.typography.caption,
